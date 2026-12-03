@@ -14,9 +14,10 @@
 
 @layer base {
   html, body { width: 100vw; height: 100vh; max-height: -webkit-fill-available; overflow: hidden; }
-  html { font-family: var(--font-primary); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: none; user-select: none; overscroll-behavior-y: none; }
+  html { font-family: var(--font-primary); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: none; -webkit-user-select: none; user-select: none; overscroll-behavior-y: none; }
   body { margin: 0; background: var(--background-color); color: var(--font-color-primary); font-family: var(--font-primary); font-size: 14px; font-weight: 400; line-height: 1em; }
   input { appearance: none; }
+  input, textarea, [contenteditable]:not([contenteditable="false"]) { -webkit-user-select: text; user-select: text; }
   button, input, select { font-family: inherit; }
   button:disabled { opacity: .5; cursor: not-allowed !important; }
   [hidden] { display: none !important; }

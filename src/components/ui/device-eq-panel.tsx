@@ -47,7 +47,7 @@ export function DeviceEQPanel({ tool }: { tool: GraphToolController }) {
       </div>
       {!device.capabilities.supportsRead && <p className="my-1 text-[11px] leading-normal">Write-only device: loading its configuration is not supported.</p>}
       {device.slots.length > 1 && <SelectInput aria-label="Device write slot" value={deviceEQ.slot ?? ""} disabled={locked} options={device.slots.map((slot) => ({ value: slot.id, label: slot.name }))} onValueChange={(value) => deviceEQ.setSlot(Number(value))} />}
-      {!device.limits.supportsManualGlobalGain && <p className="my-1 text-[11px] leading-normal">{device.limits.deviceHandlesPregain ? "Preamp is managed by the device." : "Writing preamp is not supported by this device."}</p>}
+      {!device.limits.supportsManualGlobalGain && <p className="my-1 text-[11px] leading-normal">{"deviceHandlesPregain" in device.limits && device.limits.deviceHandlesPregain ? "Preamp is managed by the device." : "Writing preamp is not supported by this device."}</p>}
     </>}
     {notice && <Alert severity={notice.severity} variant="filled" className="device-eq-alert" onClose={deviceEQ.clearNotice} closeText="Dismiss EQ notification"
       icon={<GraphIcon name={notice.severity === "success" ? "success" : "warning"} size={18} />} slots={{ closeIcon: CloseDeviceEQNoticeIcon }}

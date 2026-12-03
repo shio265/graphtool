@@ -11,7 +11,8 @@
         "@mui/material": "^9.6.0",
         "@mui/material-nextjs": "^9.6.0",
         "@phosphor-icons/react": "^2.1.10",
-        "@shio265/moondrop-hid": "0.1.0",
+        "@shio265/moondrop-hid": "^0.1.2",
+        "@shio265/tanchjim-hid": "^0.1.0",
         "@visx/axis": "^4.0.0",
         "@visx/clip-path": "^4.0.0",
         "@visx/curve": "^4.0.0",
@@ -258,7 +259,9 @@
 
     "@rtsao/scc": ["@rtsao/scc@1.1.0", "", {}, "sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g=="],
 
-    "@shio265/moondrop-hid": ["@shio265/moondrop-hid@0.1.0", "https://npm.pkg.github.com/download/@shio265/moondrop-hid/0.1.0/7d15265bf331b5f82528ee371608a4e04af1e166", {}, "sha512-pjuDWDt0BSiHY2A3gVtBgWdQcXMNw5AGYdwumjs3IRn/vvzH0TCZ31ziURbpimIzJnU6BbQ57OvH41QfdgIW3w=="],
+    "@shio265/moondrop-hid": ["@shio265/moondrop-hid@0.1.2", "https://npm.pkg.github.com/download/@shio265/moondrop-hid/0.1.2/4ff3d5b414d922ec16f4b1dd35264566eb62955f", {}, "sha512-H/fiW88SCnPwE3Dwu4bZtfyTIV54030NmNhMGaiqAtPfxtka9gtRMruynLEp5FAZi+kOXXu7c2j3+ydMrMnJbg=="],
+
+    "@shio265/tanchjim-hid": ["@shio265/tanchjim-hid@0.1.0", "https://npm.pkg.github.com/download/@shio265/tanchjim-hid/0.1.0/dc64254d158969ad51adef125e0109e732032f9e", {}, "sha512-6h67JfYDsOfSiXSn2AM8FYOHw61T18gsi1HXeiJPIYPyyyLBUiPSC9GbOAchX9PcDfFf1RH7/bMM+Ad4gGJ+nA=="],
 
     "@swc/helpers": ["@swc/helpers@0.5.23", "", { "dependencies": { "tslib": "^2.8.0" } }, "sha512-5lSsMOTXURePglDfvuAQUqkGek9Hg2kksOYay2m0+XR++b2NWYL/4sWyuvVBIs8oKnJaxkdi9whaL/sqN13afw=="],
 

@@ -53,9 +53,11 @@ locally and select a model or target.
 
 Use Bun to install dependencies and start the development server:
 
-The HID SDK is hosted on GitHub Packages. For a fresh install, configure the
-`@shio265` registry and a local token with `read:packages` as described in the
-[Install SDK guide](https://github.com/shio265/MoondropHID/blob/main/README.md#installation).
+The Moondrop and Tanchjim HID SDKs are hosted on GitHub Packages. For a fresh
+install, configure the `@shio265` registry and a local token with
+`read:packages` as described in the [Moondrop SDK setup
+guide](https://github.com/shio265/MoondropHID/blob/main/README.md#setup) and
+[Tanchjim SDK setup guide](https://github.com/shio265/TanchjimHID/blob/main/README.md#setup).
 
 ```bash
 bun install
