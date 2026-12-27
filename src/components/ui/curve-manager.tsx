@@ -2,6 +2,7 @@
 
 import { useId, useState, type ButtonHTMLAttributes } from "react";
 import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
 import { curveColor } from "@/src/lib/graphtool/colors";
 import { modelIdentity } from "@/src/lib/graphtool/model-identity";
 import type { PreparedModel } from "@/src/lib/graphtool/types";
@@ -15,11 +16,22 @@ function CurveAction({ icon, activeIcon, active = false, outlined = true, muted 
   </td>;
 }
 
+function ChannelImbalanceWarning() {
+  return <Tooltip placement="top" arrow leaveDelay={120}
+    title="Channel imbalance: one channel measures louder than the other over part of the frequency range."
+    slotProps={{ transition: { timeout: 0 }, tooltip: { sx: { maxWidth: 240, fontSize: "12px", lineHeight: 1.5 } } }}>
+    <span className="imbalance inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded-full text-red-600" role="img" tabIndex={0}>
+      <GraphIcon name="warning" small />
+    </span>
+  </Tooltip>;
+}
+
 function ChannelSelector({ model, tool }: { model: PreparedModel; tool: GraphToolController }) {
   const id = useId().replace(/:/g, "");
   const multichannel = !model.isTarget && model.channels.filter(Boolean).length > 1;
   const average = model.mode === "average";
   const setMode = (mode: PreparedModel["mode"]) => tool.patchModel(model.key, { mode, hidden: false });
+  const toggleAverage = () => setMode(average ? "both" : "average");
   const textStyle = "fill-[var(--background-color-contrast-more)] font-mono text-[8px] uppercase";
   return <svg className="keyLine h-25 max-h-10 w-auto" viewBox="-19 -12 65 24" aria-label={`Channel selection for ${model.fullName}`}>
     <defs>
@@ -33,10 +45,9 @@ function ChannelSelector({ model, tool }: { model: PreparedModel; tool: GraphToo
         <text className={textStyle} x={17} y={-6} dy="0.32em" opacity={model.mode === "right" ? 0.3 : 1}>L</text>
         <text className={textStyle} x={17} y={6} dy="0.32em" opacity={model.mode === "left" ? 0.3 : 1}>R</text>
       </>}
-      {model.imbalanced && <GraphIcon name="warning" className="imbalance text-red-600" size={8} x={5} y={-4} />}
     </g>
     {multichannel && <>
-      <rect className="outline-none" x={-19} y={-12} width={44} height={24} fill="transparent" tabIndex={0} role="button" aria-label={`${average ? "Show both channels" : "Average channels"} for ${model.fullName}`} onClick={() => setMode(average ? "both" : "average")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setMode(average ? "both" : "average"); } }} />
+      <rect className="outline-none" x={-19} y={-12} width={44} height={24} fill="transparent" tabIndex={0} role="button" aria-label={`${average ? "Show both channels" : "Average channels"} for ${model.fullName}`} onClick={toggleAverage} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleAverage(); } }} />
       {(["left", "right"] as const).map((mode, index) => <g className="outline-none" key={mode} transform={`translate(25,${index ? 6 : -6})`} role="button" tabIndex={0} aria-label={`Show ${mode} channel only for ${model.fullName}`} onClick={() => setMode(model.mode === mode ? "both" : mode)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setMode(model.mode === mode ? "both" : mode); } }}>
         <rect x={0} y={-6} width={20} height={12} fill="transparent" /><text className={textStyle} y={0} dy="0.28em" fontSize={7.5}>only</text>
       </g>)}
@@ -53,8 +64,12 @@ export function CurveManager({ tool, highlighted, onHighlight, onBrowse }: { too
       <span className={`brand order-2 flex min-h-12.5 flex-[auto_0_0] items-center self-start text-(--font-color-primary) ${model.isTarget ? "after:content-[':']" : ""}`}>{model.isTarget ? "Target" : `${model.brand}${model.collab ? ` x ${model.collab}` : ""}`}</span>
       <div className="phonename order-4 flex min-h-12.5 flex-[auto_1_1] flex-col justify-center px-1.5 py-0 text-(--font-color-primary)">{variants === model.key ? model.variants?.map((variant) => <div className="variant-option flex items-center gap-2.5" key={variant.fileName}>
         <button className="variantName min-h-12.5 cursor-pointer border-0 bg-transparent text-left text-[14px] text-(--font-color-primary) hover:underline" onClick={() => { void tool.changeVariant(model.key, variant.fileName); setVariants(null); }}>{variant.name}</button>
+        {model.imbalanced && variant.fileName === model.fileName && <ChannelImbalanceWarning />}
         {!tool.active.some((entry) => modelIdentity(entry) === modelIdentity({ ...model, fileName: variant.fileName })) && <button className="variant-add min-h-12.5 cursor-pointer border-0 bg-transparent text-left text-[14px] text-(--font-color-primary)" aria-label={`Add variant ${variant.name}`} onClick={() => { void tool.changeVariant(model.key, variant.fileName, true); setVariants(null); }}><GraphIcon name="plus" small /></button>}
-      </div>) : model.variants?.find((entry) => entry.fileName === model.fileName)?.name ?? model.name}</div>
+      </div>) : <span className="flex items-center gap-1">
+        <span>{model.variants?.find((entry) => entry.fileName === model.fileName)?.name ?? model.name}</span>
+        {model.imbalanced && <ChannelImbalanceWarning />}
+      </span>}</div>
       {(model.variants?.length ?? 0) > 1 && <div className="variants relative order-2 ml-1.5 flex h-12.5 flex-[20px_0_0] cursor-pointer items-center self-start" role="button" tabIndex={0} aria-label={`Choose variant for ${model.fullName}`} aria-expanded={variants === model.key} onClick={() => setVariants(variants === model.key ? null : model.key)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setVariants(variants === model.key ? null : model.key); } }}><span className="box-border flex size-5 items-center justify-center rounded-full border border-solid border-current"><GraphIcon name="plus" morphTo="minus" active={variants === model.key} small /></span></div>}
     </td>
     <td className={`curve-color ${cell} order-0 flex-[38px_0_0] cursor-pointer justify-end self-start [@media(max-width:1200px)]:order-2`}><button className="mr-1.5 box-border h-4 flex-[16px_0_0] cursor-pointer rounded-lg border-0 p-0 outline-none" style={{ backgroundColor: curveColor(model.colorId) }} aria-label={`Recolor ${model.fullName}`} onClick={() => tool.recolor(model.key)} /></td>

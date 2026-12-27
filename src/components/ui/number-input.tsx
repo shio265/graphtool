@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, type InputHTMLAttributes } from "react";
+import { useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import InputBase from "@mui/material/InputBase";
-import { roundFilterValue } from "@/src/lib/graphtool/filter-values";
+import { filterInputText, roundFilterValue } from "@/src/lib/graphtool/filter-values";
 
 interface NumberInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> {
   value: number;
   onValueChange: (value: number) => void;
   variant?: "normalize" | "smooth" | "offset" | "filter" | "settings" | "convolution";
   decimalPlaces?: number;
+  keyboardStep?: number;
 }
 
 const variants = {
@@ -21,12 +22,19 @@ const variants = {
 };
 
 // Keep an editable draft so users can clear a number or type a leading minus.
-export function NumberInput({ value, onValueChange, variant = "settings", className = "", decimalPlaces, ...props }: NumberInputProps) {
+export function NumberInput({ value, onValueChange, variant = "settings", className = "", decimalPlaces, keyboardStep, ...props }: NumberInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [previous, setPrevious] = useState(value);
   if (value !== previous) { setPrevious(value); setDraft(null); }
+  // Select after React restores the full value for editing.
+  useLayoutEffect(() => { if (focused) inputRef.current?.select(); }, [focused]);
   const toolbar = variant === "normalize" || variant === "smooth" || variant === "offset";
-  return <InputBase type="number" value={draft ?? value} disabled={props.disabled} disableInjectingGlobalStyles
+  const preview = variant === "filter" ? filterInputText(value) : value;
+  const shown = draft ?? (focused ? value : preview);
+  const longFilterValue = variant === "filter" && String(shown).length > 7;
+  return <InputBase type="number" inputRef={inputRef} value={shown} disabled={props.disabled} disableInjectingGlobalStyles
     sx={{
       minWidth: 0, width: toolbar ? "70px" : "100%", order: variant === "normalize" ? 2 : undefined, fontSize: "inherit", lineHeight: 1, letterSpacing: "normal",
       "& input": {
@@ -36,9 +44,9 @@ export function NumberInput({ value, onValueChange, variant = "settings", classN
       },
     }}
     slotProps={{ input: {
-      ...props, inputMode: "decimal",
-      className: `box-border border-solid bg-[var(--background-color-inputs)] text-[var(--font-color-inputs)] outline-none ${variants[variant]} ${className}`,
-      onFocus: (event) => { event.currentTarget.select(); props.onFocus?.(event); },
+      title: variant === "filter" && preview !== String(value) ? String(value) : undefined, ...props, inputMode: "decimal",
+      className: `box-border border-solid bg-[var(--background-color-inputs)] text-[var(--font-color-inputs)] outline-none ${variants[variant]} ${longFilterValue ? "px-1! text-[11px]! max-[340px]:px-0.5! max-[340px]:text-[10px]!" : ""} ${className}`,
+      onFocus: (event) => { setFocused(true); props.onFocus?.(event); },
       onChange: (event) => {
         const input = event.currentTarget;
         setDraft(input.value);
@@ -49,8 +57,19 @@ export function NumberInput({ value, onValueChange, variant = "settings", classN
         if (decimalPlaces !== undefined) candidate.value = String(roundFilterValue(input.valueAsNumber, decimalPlaces));
         if (candidate.validity.valid) onValueChange(candidate.valueAsNumber);
       },
-      onBlur: (event) => { setDraft(null); props.onBlur?.(event); },
-      onKeyDown: (event) => { if (event.key === "Enter") event.currentTarget.blur(); props.onKeyDown?.(event); },
+      onBlur: (event) => { setFocused(false); setDraft(null); props.onBlur?.(event); },
+      onKeyDown: (event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        // Keep native stepping and range limits without restricting typed or loaded precision.
+        if (keyboardStep && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+          event.preventDefault();
+          const candidate = event.currentTarget.cloneNode() as HTMLInputElement;
+          candidate.step = String(keyboardStep);
+          candidate.stepUp(event.key === "ArrowUp" ? 1 : -1);
+          if (candidate.validity.valid) onValueChange(candidate.valueAsNumber);
+        }
+        props.onKeyDown?.(event);
+      },
     } }}
   />;
 }

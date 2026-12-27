@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { config, emptyFilter, frequencies } from "./config";
+import { config, emptyFilter } from "./config";
 import { targetModels } from "./targets";
 import { modelIdentity, sameModel } from "./model-identity";
 import { nextColorId } from "./colors";
 import { loadResponse, parseUpload } from "./data";
-import { enabledFilters, applyEQ, calculatePreamp, defaultAutoEQOptions } from "./equalizer";
+import { enabledFilters, applyEQ, defaultAutoEQOptions } from "./equalizer";
 import { buildGraphCurves, prepareModels } from "./graph";
 import { averageCurves, validChannels } from "./normalization";
 import { readSharedModels, sharedModel, updateShareURL } from "./share";
@@ -43,11 +43,10 @@ export function useGraphTool(catalog: Model[]) {
   const curves = useMemo(() => buildGraphCurves(prepared, baselineKey), [prepared, baselineKey]);
   const eqModels = useMemo(() => active.filter((model) => !model.isTarget && !model.eqParent), [active]);
   const selectedEQModel = eqModels.find((model) => model.key === eqModelKey);
-  const preamp = useMemo(() => calculatePreamp(filters, frequencies), [filters]);
 
   const reportError = useCallback((error: unknown) => setError(error instanceof Error ? error.message : String(error)), []);
-  const deviceEQ = useDeviceEQ(reportError, preamp);
-  const { getDevice } = deviceEQ;
+  const deviceEQ = useDeviceEQ(reportError, filters);
+  const { getDevice, preamp } = deviceEQ;
   const filterLimit = deviceBandLimit(deviceEQ.device);
   const autoEQOptions = useMemo(() => deviceEQ.device
     ? deviceAutoEQOptions(deviceAutoEQSettings ?? eqFilterRanges(deviceEQ.device.limits), deviceEQ.device.limits)
@@ -152,7 +151,7 @@ export function useGraphTool(catalog: Model[]) {
 
   const applyFilters = useCallback((next: Filter[], requestedKey = eqModelKey) => {
     const limit = deviceBandLimit(getDevice());
-    const limited = roundEQFilters(limitEQFilters(next, limit));
+    const limited = limitEQFilters(next, limit);
     if (next.length > limit && next.slice(limit).some((filter) => filter.freq || filter.gain || filter.q)) reportError(new Error(`The current EQ limit is ${limit} bands. Only the first ${limit} bands were kept.`));
     filtersRef.current = limited;
     setFilterState(limited);
@@ -183,7 +182,7 @@ export function useGraphTool(catalog: Model[]) {
 
   const loadDeviceConfig = async () => {
     const loaded = await deviceEQ.readConfig();
-    if (loaded) applyFilters(loaded.filters.map((filter) => ({ ...filter })));
+    if (loaded) applyFilters(loaded);
   };
 
   const selectEQModel = (key: string) => { setEQModelKey(key); if (key) applyFilters(filters, key); };
@@ -206,7 +205,7 @@ export function useGraphTool(catalog: Model[]) {
       else if (event.data.filters) {
         const generated = [...event.data.filters];
         while (generated.length < filters.length) generated.push(emptyFilter());
-        applyFilters(generated, parent.key);
+        applyFilters(roundEQFilters(generated), parent.key);
       }
     };
     worker.onerror = () => { worker.terminate(); workerRef.current = null; setAutoEQRunning(false); setError("AutoEQ could not complete. Please try again."); };

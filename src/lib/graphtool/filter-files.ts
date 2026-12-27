@@ -8,7 +8,7 @@ export function parseFilters(text: string): Filter[] {
     if (!match) return [];
     const type = match[2].toUpperCase().replace(/^(LS|HS)C?$/, "$1Q") as FilterType;
     if (!["PK", "LSQ", "HSQ"].includes(type)) return [];
-    const filter: Filter = { type, disabled: match[1].toUpperCase() !== "ON", freq: Number(match[3]), gain: Number(match[4]), q: Number(match[5]) || (type === "PK" ? 0 : 0.707) };
+    const filter: Filter = { type, disabled: match[1].toUpperCase() !== "ON", freq: Math.round(Number(match[3])), gain: Number(match[4]), q: Number(match[5]) || (type === "PK" ? 0 : 0.707) };
     return [filter.freq, filter.gain, filter.q].every(Number.isFinite) ? [filter] : [];
   });
   while (filters.length && !filters[filters.length - 1].freq && !filters[filters.length - 1].gain && !filters[filters.length - 1].q) filters.pop();
@@ -16,12 +16,17 @@ export function parseFilters(text: string): Filter[] {
   return filters;
 }
 
+function formatFilterValue(value: number, minimumDecimals: number) {
+  const fixed = value.toFixed(minimumDecimals);
+  return Number(fixed) === value ? fixed : String(value);
+}
+
 export function exportFilters(filters: Filter[]): string {
   const preamp = calculatePreamp(filters, frequencies);
   return `Preamp: ${preamp.toFixed(1)} dB\r\n` + filters.filter((filter) => filter.freq).map((filter, index) => {
     const on = !filter.disabled && filter.freq && filter.q && filter.gain ? "ON" : "OFF";
     const type = filter.type.replace(/^(LS|HS)Q$/, "$1C");
-    return `Filter ${index + 1}: ${on} ${type} Fc ${filter.freq.toFixed(0)} Hz Gain ${filter.gain.toFixed(1)} dB Q ${filter.q.toFixed(3)}\r\n`;
+    return `Filter ${index + 1}: ${on} ${type} Fc ${filter.freq.toFixed(0)} Hz Gain ${formatFilterValue(filter.gain, 1)} dB Q ${formatFilterValue(filter.q, 3)}\r\n`;
   }).join("");
 }
 

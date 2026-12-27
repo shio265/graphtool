@@ -6,6 +6,7 @@ export type DeviceProvider = "moondrop" | "tanchjim";
 
 const moondropDevices = getSupportedDevices();
 const tanchjimDevices = getTanchjimDevices();
+const devices: (DeviceDescription | SupportedDevice)[] = [...moondropDevices, ...tanchjimDevices];
 
 type DeviceSupportDescription = {
   model: string;
@@ -21,11 +22,15 @@ export function deviceSupportStatus(device: DeviceSupportDescription | null): De
 }
 
 export function getDeviceSupportRows() {
-  const devices: (DeviceDescription | SupportedDevice)[] = [...moondropDevices, ...tanchjimDevices];
-  return devices.sort((a, b) => a.model.localeCompare(b.model)).map((device) => ({
+  return [...devices].sort((a, b) => a.model.localeCompare(b.model)).map((device) => ({
     ...device,
     status: deviceSupportStatus(device),
   }));
+}
+
+export function canReadDeviceEQ(device: DeviceDescription | SupportedDevice | null) {
+  return !!device?.capabilities.supportsRead && devices.some((profile) =>
+    profile.model === device.model && profile.protocol === device.protocol && profile.capabilities.supportsRead);
 }
 
 export function getDeviceVendorIds() {

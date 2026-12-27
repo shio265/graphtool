@@ -4,6 +4,7 @@ import { useId } from "react";
 import Alert from "@mui/material/Alert";
 import Tooltip from "@mui/material/Tooltip";
 import type { GraphToolController } from "@/src/lib/graphtool/use-graph-tool";
+import { BackdropDialog } from "./backdrop-dialog";
 import { Button } from "./button";
 import { GraphIcon, type GraphIconName } from "./graph-icon";
 import { PanelHeading } from "./panel-heading";
@@ -27,8 +28,9 @@ function CloseDeviceEQNoticeIcon() {
 
 export function DeviceEQPanel({ tool }: { tool: GraphToolController }) {
   const { deviceEQ } = tool;
-  const { device, busy, notice, supportListOpen } = deviceEQ;
+  const { device, busy, notice, supportListOpen, saveTarget } = deviceEQ;
   const listId = useId();
+  if (!deviceEQ.showPanel) return null;
   const locked = busy !== null || tool.autoEQRunning;
   return <div className="extra-device mb-[1em] text-(--background-color-contrast-more)">
     <PanelHeading>Connect Device</PanelHeading>
@@ -41,13 +43,18 @@ export function DeviceEQPanel({ tool }: { tool: GraphToolController }) {
       <div className="device-connection-row my-1 grid min-w-0 grid-cols-2 items-center gap-x-1">
         <p className="device-connection m-0 min-w-0 truncate text-[12px] leading-normal text-(--font-color-primary)" title={`Connected: ${device.model}`}>Connected: {device.model}</p>
         <div className="device-eq-actions grid min-w-0 grid-cols-2 gap-1">
-          <DeviceEQAction label="Load EQ" text="Load" icon="load" disabled={locked || !device.capabilities.supportsRead} busy={busy === "loading"} onClick={() => { void tool.loadDeviceConfig(); }} />
-          <DeviceEQAction label="Save EQ" text="Save" icon="save" disabled={locked || !device.slots.length} busy={busy === "saving"} onClick={() => { void deviceEQ.writeConfig(tool.filters); }} />
+          <DeviceEQAction label="Load EQ" text="Load" icon="load" disabled={locked || !deviceEQ.canLoad} busy={busy === "loading"} onClick={() => { void tool.loadDeviceConfig(); }} />
+          <DeviceEQAction label="Save EQ" text="Save" icon="save" disabled={locked || !deviceEQ.canSave} busy={busy === "saving"} onClick={deviceEQ.requestSave} />
         </div>
       </div>
-      {!device.capabilities.supportsRead && <p className="my-1 text-[11px] leading-normal">Write-only device: loading its configuration is not supported.</p>}
+      {!deviceEQ.canLoad && <p className="my-1 text-[11px] leading-normal">Write-only device: loading its configuration is not supported.</p>}
       {device.slots.length > 1 && <SelectInput aria-label="Device write slot" value={deviceEQ.slot ?? ""} disabled={locked} options={device.slots.map((slot) => ({ value: slot.id, label: slot.name }))} onValueChange={(value) => deviceEQ.setSlot(Number(value))} />}
       {!device.limits.supportsManualGlobalGain && <p className="my-1 text-[11px] leading-normal">{"deviceHandlesPregain" in device.limits && device.limits.deviceHandlesPregain ? "Preamp is managed by the device." : "Writing preamp is not supported by this device."}</p>}
+      <BackdropDialog open={!!saveTarget} title="Save EQ to DAC?" onClose={deviceEQ.cancelSave} className="text-[13px]! [&>h2]:text-[17px]"
+        confirm={{ label: "Save to DAC", onClick: deviceEQ.confirmSave }}>
+        <p className="m-0">This will overwrite the <strong>{saveTarget?.name}</strong> preset on <strong>{device.model}</strong>.</p>
+        <p className="mt-2 mb-0">Volume may change suddenly. Lower the volume first and keep the DAC connected until saving finishes.</p>
+      </BackdropDialog>
     </>}
     {notice && <Alert severity={notice.severity} variant="filled" className="device-eq-alert" onClose={deviceEQ.clearNotice} closeText="Dismiss EQ notification"
       icon={<GraphIcon name={notice.severity === "error" ? "warning" : notice.severity} size={18} />} slots={{ closeIcon: CloseDeviceEQNoticeIcon }}

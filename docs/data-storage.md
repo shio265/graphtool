@@ -62,6 +62,13 @@ Place `Example.txt` in `public/data/targets/`. The filename must match the name 
 `index.json` plus `.txt`. A target listed in multiple groups shares one file and
 one selection state.
 
+For several variants, use `menuPrefixes` to group matching names under one button
+within that category. Each name still refers to its own file and share link.
+
+```json
+{ "type": "Reviewer", "menuPrefixes": ["Rohsa"], "targets": ["Rohsa A", "Rohsa B", "Rohsa C", "Rohsa D"] }
+```
+
 ## Share URLs
 
 Share URLs use `<brand>_<file>` for models and the encoded filename without

@@ -6,6 +6,7 @@ import { emptyFilter } from "@/src/lib/graphtool/config";
 import { enabledFilters } from "@/src/lib/graphtool/equalizer";
 import { eqFilterRanges } from "@/src/lib/graphtool/device-eq";
 import { downloadBlob, exportFilters, exportWavelet, parseFilters } from "@/src/lib/graphtool/filter-files";
+import { filterInputText, roundEQFilters } from "@/src/lib/graphtool/filter-values";
 import { useAudioPreview } from "@/src/lib/graphtool/use-audio-preview";
 import type { Filter, FilterType, Range } from "@/src/lib/graphtool/types";
 import type { GraphToolController } from "@/src/lib/graphtool/use-graph-tool";
@@ -62,15 +63,16 @@ export function EqualizerPanel({ tool }: { tool: GraphToolController }) {
           <SelectInput variant="filter" name="type" aria-label={`Filter ${index + 1} type`} value={filter.type} onValueChange={(value) => changeFilter(index, { type: value as FilterType })} disabled={locked}
             options={(["PK", "LSQ", "HSQ"] as const).map((type) => ({ value: type, label: type, disabled: deviceLimits ? !deviceLimits.filterTypes.includes(type) : false }))} /></span>
         <span className={`${filterCell} ${unit} after:content-['Hz']`}><NumberInput variant="filter" name="freq" aria-label={`Filter ${index + 1} frequency`} disabled={locked} min={deviceLimits ? filterRanges.freqRange[0] : 0} max={filterRanges.freqRange[1]} step={1} decimalPlaces={0} value={filter.freq} onValueChange={(freq) => changeFilter(index, { freq })} /></span>
-        <span className={`${filterCell} ${unit} after:content-['dB']`}><NumberInput variant="filter" name="gain" aria-label={`Filter ${index + 1} gain`} disabled={locked} min={filterRanges.gainRange[0]} max={filterRanges.gainRange[1]} step={0.1} decimalPlaces={1} value={filter.gain} onValueChange={(gain) => changeFilter(index, { gain })} /></span>
-        <span className={filterCell}><NumberInput variant="filter" name="q" aria-label={`Filter ${index + 1} Q`} disabled={locked} min={deviceLimits ? filterRanges.qRange[0] : 0} max={filterRanges.qRange[1]} step={0.1} decimalPlaces={1} value={filter.q} onValueChange={(q) => changeFilter(index, { q })} /></span>
+        <span className={`${filterCell} ${unit} ${filterInputText(filter.gain).length <= 6 ? "after:content-['dB']" : ""}`}><NumberInput variant="filter" name="gain" aria-label={`Filter ${index + 1} gain`} disabled={locked} min={filterRanges.gainRange[0]} max={filterRanges.gainRange[1]} step="any" keyboardStep={0.1} value={filter.gain} onValueChange={(gain) => changeFilter(index, { gain })} /></span>
+        <span className={filterCell}><NumberInput variant="filter" name="q" aria-label={`Filter ${index + 1} Q`} disabled={locked} min={deviceLimits ? filterRanges.qRange[0] : 0} max={filterRanges.qRange[1]} step="any" keyboardStep={0.1} value={filter.q} onValueChange={(q) => changeFilter(index, { q })} /></span>
       </div>)}</div>
       {ranges.map((range) => <div className="settings-row mb-[0.4em] flex items-center gap-1" key={range.key}><span className="flex-[auto_1_1] text-[12px] leading-none">{range.label}</span>{[0, 1].map((index) => <span className="flex-[calc(25%-4px)_0_0]" key={index}><NumberInput name={range.names[index]} aria-label={`${range.label} ${index ? "maximum" : "minimum"}`} disabled={locked} min={range.min} max={range.max} step={range.step} value={tool.autoEQOptions[range.key][index]} onValueChange={(value) => { const next = [...tool.autoEQOptions[range.key]] as Range; next[index] = value; tool.setAutoEQOptions({ ...tool.autoEQOptions, [range.key]: next }); }} /></span>)}</div>)}
-      <div className="settings-row mb-[0.4em] flex items-center gap-1"><span className="flex-[auto_1_1] text-[12px] leading-none">Pre-amp</span><span className="flex-[calc(25%-4px)_0_0]" id="preamp-value">{tool.preamp.toFixed(1)} dB</span></div>
+      <div className="settings-row mb-[0.4em] flex items-center gap-1"><span className="flex-[auto_1_1] text-[12px] leading-none">Pre-amp</span><span className="flex-[calc(25%-4px)_0_0]" id="preamp-value" title={`${tool.preamp} dB`}>{tool.preamp.toFixed(1)} dB</span></div>
       <div className="filters-button flex flex-wrap gap-x-1 gap-y-0">
         <Button panel compact className="add-filter" aria-label="Add EQ filter" disabled={locked || tool.filters.length >= tool.filterLimit} onClick={() => tool.applyFilters([...tool.filters, emptyFilter()])}><GraphIcon name="plus" size={12} /></Button>
         <Button panel compact className="remove-filter" aria-label="Remove last EQ filter" disabled={locked || tool.filters.length <= 1} onClick={() => tool.applyFilters(tool.filters.slice(0, -1))}><GraphIcon name="minus" size={12} /></Button>
-        <Button panel compact layout="half" className="sort-filters" disabled={locked} onClick={() => tool.applyFilters([...tool.filters].sort((a, b) => (a.freq || Infinity) - (b.freq || Infinity)))}>Sort</Button>
+        <Button panel compact className="sort-filters" disabled={locked} onClick={() => tool.applyFilters([...tool.filters].sort((a, b) => (a.freq || Infinity) - (b.freq || Infinity)))}>Sort</Button>
+        <Button panel compact className="round-filters" title="Round gain and Q to 1 decimal place" disabled={locked || tool.autoEQRunning} onClick={() => tool.applyFilters(roundEQFilters(tool.filters))}>Round</Button>
         <Button panel compact className="autoeq" onClick={tool.runAutoEQ} disabled={locked || tool.autoEQRunning}>AutoEQ</Button>
         <Button panel compact layout="half" className="import-filters" disabled={locked} onClick={() => importInput.current?.click()}>Import</Button>
         <Button panel compact layout="half" className="export-filters" onClick={() => exportFile(false)}>Export</Button>

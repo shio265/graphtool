@@ -1,20 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { createClient as createMoondropClient, HidError, type Client, type DeviceInfo, type HidDevice } from "@shio265/moondrop-hid";
-import { createClient as createTanchjimClient, TanchjimHidError, type ConnectedDevice, type TanchjimHidClient } from "@shio265/tanchjim-hid";
-import { deviceEQConfig, deviceEQError } from "./device-eq";
-import { createDeviceHid, getBrowserHid } from "./device-hid";
-import type { DeviceProvider } from "./device-support";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createClient as createMoondropClient, HidError, type Client, type HidDevice, type Slot } from "@shio265/moondrop-hid";
+import { createClient as createTanchjimClient, TanchjimHidError, type TanchjimHidClient } from "@shio265/tanchjim-hid";
+import { frequencies } from "./config";
+import { deviceEQConfig, deviceEQError, sameDeviceEQFilters, type EQDevice } from "./device-eq";
+import { createDeviceHid, getBrowserHid, isIOSDevice, type BrowserHid } from "./device-hid";
+import { canReadDeviceEQ, type DeviceProvider } from "./device-support";
+import { calculatePreamp } from "./equalizer";
 import type { Filter } from "./types";
 
-type ActiveDevice = DeviceInfo | ConnectedDevice;
 type DeviceOperation = "connecting" | "loading" | "saving" | "disconnecting";
 type DeviceEQNotice = { severity: "success" | "error" | "info"; message: string };
-
-// Keep Connect disabled until the browser confirms WebHID support after hydration.
-const subscribe = () => () => {};
-const serverSnapshot = () => null;
+type EQSnapshot = { filters: Filter[]; globalGain?: number; writeSlot?: number };
+type PendingSave = { device: EQDevice; slot: Slot; filters: Filter[]; config: ReturnType<typeof deviceEQConfig> };
 
 const androidRequirements = "WebHID requires Android 17+ and Chrome 158+. Open this page directly in Chrome. Android WebView is unsupported.";
 const androidPermissionHint = "Check Chrome’s HID permission in Android Settings → Apps → Special app access. Then tap Connect USB/DAC again.";
@@ -23,24 +22,49 @@ function isPickerCancelled(error: unknown): boolean {
   return typeof error === "object" && error !== null && "name" in error && (error.name === "NotFoundError" || error.name === "AbortError");
 }
 
-export function useDeviceEQ(reportError: (error: unknown) => void, preamp: number) {
-  const nativeHid = useSyncExternalStore(subscribe, getBrowserHid, serverSnapshot);
+export function useDeviceEQ(reportError: (error: unknown) => void, filters: Filter[]) {
+  const iosCheck = useRef<Promise<boolean> | null>(null);
+  const [showPanel, setShowPanel] = useState(false);
+  const [browser, setBrowser] = useState<BrowserHid | null>(null);
+  const nativeHid = browser?.hid;
   const moondropRef = useRef<Client | null>(null);
   const tanchjimRef = useRef<TanchjimHidClient | null>(null);
   const adapterRef = useRef<ReturnType<typeof createDeviceHid> | null>(null);
   const activeProvider = useRef<DeviceProvider | null>(null);
   const operation = useRef<DeviceOperation | null>(null);
-  const [device, setDevice] = useState<ActiveDevice | null>(null);
+  const [device, setDevice] = useState<EQDevice | null>(null);
   const [busy, setBusy] = useState<DeviceOperation | null>(null);
   const [notice, setNotice] = useState<DeviceEQNotice | null>(null);
   const [slot, setSlot] = useState<number | undefined>();
   const [supportListOpen, setSupportListOpen] = useState(false);
+  const [snapshot, setSnapshot] = useState<EQSnapshot | null>(null);
+  const [pendingSave, setPendingSave] = useState<PendingSave | null>(null);
+  const hasFilters = Array.isArray(filters) && filters.length > 0;
+  const matching = hasFilters && snapshot && sameDeviceEQFilters(filters, snapshot.filters) ? snapshot : null;
+  const preamp = useMemo(() => hasFilters ? matching?.globalGain ?? calculatePreamp(filters, frequencies) : 0, [filters, hasFilters, matching]);
+  const canLoad = canReadDeviceEQ(device);
+  const writeSlot = device?.slots.find((item) => item.id === slot);
+
+  // Hide the panel until iOS is ruled out. Other browsers can still use the support list.
+  useEffect(() => {
+    let cancelled = false;
+    iosCheck.current ??= isIOSDevice(navigator);
+    void iosCheck.current.then(async (ios) => {
+      if (cancelled || ios) return;
+      setShowPanel(true);
+      const access = await getBrowserHid();
+      if (!cancelled) setBrowser(access);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const resetConnection = useCallback(() => {
     adapterRef.current?.clear();
     activeProvider.current = null;
     setDevice(null);
     setSlot(undefined);
+    setSnapshot(null);
+    setPendingSave(null);
     setNotice(null);
   }, []);
 
@@ -92,6 +116,8 @@ export function useDeviceEQ(reportError: (error: unknown) => void, preamp: numbe
     } catch (error) {
       const isCurrentClient = requestedProvider === "moondrop" ? moondropRef.current === client : tanchjimRef.current === client;
       if (!isCurrentClient) return;
+      // A failed transfer may already have applied some bands. Allow a restore of the previous EQ.
+      if (name === "saving") setSnapshot((last) => last && { ...last, writeSlot: undefined });
       if ((error instanceof HidError || error instanceof TanchjimHidError) && (error.code === "UNSUPPORTED_DEVICE" || error.code === "EXPERIMENTAL_DEVICE")) setSupportListOpen(true);
       const reason = deviceEQError(error);
       if (name === "loading" || name === "saving") setNotice({ severity: "error", message: `${name === "loading" ? "Load" : "Save"} EQ failed. ${reason.message}` });
@@ -105,9 +131,7 @@ export function useDeviceEQ(reportError: (error: unknown) => void, preamp: numbe
   const connect = useCallback(async () => {
     const adapter = adapterRef.current;
     if (!adapter || operation.current || activeProvider.current) return;
-    // Platform hints only affect the guidance. Always try a working WebHID API.
-    const platform = (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform;
-    const android = platform === "Android" || /\bAndroid\b/i.test(navigator.userAgent);
+    const android = browser?.android;
     operation.current = "connecting";
     setBusy("connecting");
     setNotice(null);
@@ -130,6 +154,8 @@ export function useDeviceEQ(reportError: (error: unknown) => void, preamp: numbe
       activeProvider.current = provider;
       setDevice(connected);
       setSlot(connected.slots[0]?.id);
+      setSnapshot(null);
+      setPendingSave(null);
       return connected;
     } catch (error) {
       if (isPickerCancelled(error)) return;
@@ -138,7 +164,8 @@ export function useDeviceEQ(reportError: (error: unknown) => void, preamp: numbe
         setNotice({ severity: "info", message: androidPermissionHint });
         return;
       }
-      if (android && error instanceof Error && error.name === "NotSupportedError") {
+      if (android && cause instanceof Error && cause.name === "NotSupportedError") {
+        setBrowser(null);
         reportError(new Error(androidRequirements));
         return;
       }
@@ -149,7 +176,7 @@ export function useDeviceEQ(reportError: (error: unknown) => void, preamp: numbe
       operation.current = null;
       setBusy(null);
     }
-  }, [reportError]);
+  }, [browser, reportError]);
 
   const disconnect = useCallback(() => run("disconnecting", async (client, provider) => {
     await client.disconnect();
@@ -157,23 +184,49 @@ export function useDeviceEQ(reportError: (error: unknown) => void, preamp: numbe
   }), [resetConnection, run]);
 
   const readConfig = useCallback(() => run("loading", async (client) => {
+    if (!canReadDeviceEQ(client.device)) throw new Error("This device does not support reading EQ.");
     const loaded = await client.readConfig();
     if (activeProvider.current === "moondrop" && (moondropRef.current !== client || !client.connected)) return;
     if (activeProvider.current === "tanchjim" && (tanchjimRef.current !== client || !client.connected)) return;
     if (!activeProvider.current) return;
-    // The active preset may be read-only. Keep the selected write slot.
+    const bands = loaded.filters.map((filter): Filter => ({ type: filter.type ?? "PK", freq: filter.freq, gain: filter.gain, q: filter.q, disabled: filter.disabled }));
+    // Loading a read-only preset must neither select it for writing nor implicitly copy it to Custom.
+    setSnapshot({ filters: bands, globalGain: loaded.globalGain, writeSlot: slot });
     setNotice({ severity: "success", message: "Load EQ successful." });
-    return { ...loaded, filters: loaded.filters.map((filter): Filter => ({ type: filter.type ?? "PK", freq: filter.freq, gain: filter.gain, q: filter.q, disabled: filter.disabled })) };
-  }), [run]);
+    return bands;
+  }), [run, slot]);
 
-  const writeConfig = useCallback((filters: Filter[]) => run("saving", async (client, provider) => {
-    const current = provider === "moondrop" ? moondropRef.current?.device : tanchjimRef.current?.device;
-    if (!current) throw new Error("Connect a device before saving EQ.");
-    const prepared = deviceEQConfig(filters, current, preamp);
-    const result = await client.writeConfig({ filters: [...prepared.filters], globalGain: prepared.globalGain }, { slot, verify: false });
-    if (activeProvider.current === provider) setNotice({ severity: "success", message: "Save EQ successful." });
-    return result;
-  }), [preamp, run, slot]);
+  const requestSave = () => {
+    if (!hasFilters || !writeSlot || !device || device !== getDevice() || operation.current) return;
+    if (matching && matching.writeSlot === slot) {
+      setNotice({ severity: "info", message: "EQ unchanged. Nothing was written to the device." });
+      return;
+    }
+    try {
+      const config = deviceEQConfig(filters, device, preamp);
+      setNotice(null);
+      setPendingSave({ device, slot: writeSlot, filters, config });
+    } catch (error) {
+      setNotice({ severity: "error", message: `Save EQ failed. ${deviceEQError(error).message}` });
+    }
+  };
 
-  return { supported: nativeHid !== null, device, busy, notice, clearNotice, slot, setSlot, supportListOpen, setSupportListOpen, getDevice, connect, disconnect, readConfig, writeConfig };
+  // A delayed import or a new connection invalidates the configuration shown for confirmation.
+  const pending = pendingSave && pendingSave.device === device && pendingSave.slot.id === slot && pendingSave.filters === filters ? pendingSave : null;
+  const cancelSave = () => setPendingSave(null);
+  const confirmSave = () => {
+    cancelSave();
+    if (!pending || getDevice() !== pending.device) return;
+    return run("saving", async (client) => {
+      const result = await client.writeConfig(pending.config, { slot: pending.slot.id, verify: false });
+      if (getDevice() !== pending.device) return;
+      setSnapshot({ filters, globalGain: preamp, writeSlot: result.slot });
+      setNotice({ severity: "success", message: "Save EQ successful." });
+    });
+  };
+
+  return {
+    showPanel, supported: !!nativeHid, device, busy, notice, clearNotice, slot, setSlot, supportListOpen, setSupportListOpen, getDevice, connect, disconnect,
+    canLoad, readConfig, preamp, canSave: hasFilters && !!writeSlot, requestSave, saveTarget: pending?.slot, cancelSave, confirmSave,
+  };
 }

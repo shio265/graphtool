@@ -29,13 +29,24 @@ export function deviceAutoEQOptions(options: AutoEQOptions, limits?: EQDeviceLim
   return { freqRange: restrict(options.freqRange, ranges.freqRange), gainRange: restrict(options.gainRange, ranges.gainRange), qRange: restrict(options.qRange, ranges.qRange) };
 }
 
-// Validate before handing data to the SDK: never silently change an audible band.
-// Empty editor rows and bypassed bands become explicit flat bands on the device.
-export function deviceEQConfig(filters: Filter[], device: Pick<EQDevice, "model" | "limits">, preamp: number): EqConfigInput {
+// bypassed bands become explicit flat bands on the device.
+function bypassed(filter: Filter) {
+  return filter.disabled || filter.freq === 0 && filter.gain === 0 && filter.q === 0;
+}
+
+export function sameDeviceEQFilters(filters: Filter[], saved: Filter[]) {
+  return filters.length === saved.length && filters.every((filter, index) => {
+    const previous = saved[index];
+    if (bypassed(filter)) return bypassed(previous);
+    return !bypassed(previous) && filter.type === previous.type && filter.freq === previous.freq && filter.gain === previous.gain && filter.q === previous.q;
+  });
+}
+
+export function deviceEQConfig(filters: Filter[], device: Pick<EQDevice, "model" | "limits">, preamp: number) {
   const limits: EQDeviceLimits = device.limits;
   if (!filters.length || filters.length > limits.maxFilters) throw new Error(`This device accepts 1–${limits.maxFilters} EQ bands.`);
   const prepared = filters.map((filter, index): Filter => {
-    if (filter.disabled || filter.freq === 0 && filter.gain === 0 && filter.q === 0) return { type: "PK", freq: 100, gain: 0, q: 1, disabled: true };
+    if (bypassed(filter)) return { type: "PK", freq: 100, gain: 0, q: 1, disabled: true };
     const band = `Filter ${index + 1}`;
     if (!limits.filterTypes.includes(filter.type)) throw new Error(`${band}: ${device.model} does not support ${filter.type}. Choose ${limits.filterTypes.join(" / ")}.`);
     const minFreq = limits.minFreq ?? 20;
@@ -47,9 +58,8 @@ export function deviceEQConfig(filters: Filter[], device: Pick<EQDevice, "model"
   });
   const gain = limits.supportsManualGlobalGain ? preamp : 0;
   if (!Number.isFinite(gain) || gain < -128 || gain > 127) throw new Error("EQ preamp must be between -128 and 127 dB.");
-  // Match the single Pre-amp value shown in the EQ editor, without retaining
-  // a separate device gain or applying a second preamp on device-managed DACs.
-  return { filters: prepared, globalGain: Number(gain.toFixed(1)) };
+  // Let the SDK encode the gain at the device's own precision.
+  return { filters: prepared, globalGain: gain } satisfies EqConfigInput;
 }
 
 export function deviceEQError(error: unknown): Error {
