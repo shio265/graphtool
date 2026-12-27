@@ -1,7 +1,7 @@
 import type { Filter, Normalization } from "./types";
 
 export const config = {
-  title: "Shiori Graph Tool (CrinGraph)",
+  title: "Shiorin Graph Tool (CrinGraph)",
   description: "View and compare frequency response graphs for earphones/headphones.",
   modelDirectory: "/data/models/",
   targetDirectory: "/data/targets/",

@@ -8,6 +8,6 @@ export const targetModels: Model[] = [...new Set(targetGroups.flatMap((group) =>
   brand: "Targets",
   name,
   fullName: `${name} Target`,
-  fileName: `${name} Target`,
+  fileName: name,
   isTarget: true,
 }));

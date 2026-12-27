@@ -1,8 +1,11 @@
-import { getSupportedDevices, type DeviceDescription } from "@shio265/moondrop-hid";
+import { getSupportedDevices, type DeviceDescription, type HidDevice } from "@shio265/moondrop-hid";
 import { getSupportedDevices as getTanchjimDevices, type SupportedDevice } from "@shio265/tanchjim-hid";
 
 export type DeviceSupportStatus = "Enable" | "Disable" | "Experimental";
 export type DeviceProvider = "moondrop" | "tanchjim";
+
+const moondropDevices = getSupportedDevices();
+const tanchjimDevices = getTanchjimDevices();
 
 type DeviceSupportDescription = {
   model: string;
@@ -18,7 +21,7 @@ export function deviceSupportStatus(device: DeviceSupportDescription | null): De
 }
 
 export function getDeviceSupportRows() {
-  const devices: (DeviceDescription | SupportedDevice)[] = [...getSupportedDevices(), ...getTanchjimDevices()];
+  const devices: (DeviceDescription | SupportedDevice)[] = [...moondropDevices, ...tanchjimDevices];
   return devices.sort((a, b) => a.model.localeCompare(b.model)).map((device) => ({
     ...device,
     status: deviceSupportStatus(device),
@@ -26,14 +29,34 @@ export function getDeviceSupportRows() {
 }
 
 export function getDeviceVendorIds() {
-  return [...new Set([...getSupportedDevices(), ...getTanchjimDevices()].flatMap((device) => device.vendorIds))];
+  return [...new Set([...moondropDevices, ...tanchjimDevices].flatMap((device) => device.vendorIds))];
 }
 
-export function getDeviceProvider(device: { productName: string; vendorId: number }): DeviceProvider | null {
-  const normalize = (model: string) => model.trim().replace(/\s+/g, " ").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const model = normalize(device.productName);
-  const tanchjimModel = model === "TANCHJIMFISSIONDSP" ? "TANCHJIMFISSION" : model;
-  if (getTanchjimDevices().some((entry) => entry.vendorIds.includes(device.vendorId) && normalize(entry.model) === tanchjimModel)) return "tanchjim";
-  if (getSupportedDevices().some((entry) => entry.vendorIds.includes(device.vendorId) && entry.model === device.productName)) return "moondrop";
+function getDeviceProfile({ productName, vendorId }: HidDevice) {
+  // Android may include the USB manufacturer in the HID name. Prefer an exact
+  // model and keep the space that distinguishes DAWN PRO2 from DAWN PRO 2.
+  const name = productName.trim().replace(/\s+/g, " ").toUpperCase();
+  const findMoondrop = (model: string) => moondropDevices.find((entry) =>
+    entry.vendorIds.includes(vendorId) && entry.model.toUpperCase() === model);
+  const moondrop = findMoondrop(name) ?? (name.startsWith("MOONDROP ") && findMoondrop(name.slice("MOONDROP ".length)));
+  if (moondrop) return { provider: "moondrop" as const, model: moondrop.model, protocol: moondrop.protocol };
+
+  const normalize = (model: string) => model.replace(/[- ]/g, "");
+  const alias = normalize(name).replace(/^TANCHJIMTANCHJIM/, "TANCHJIM").replace(/^TANCHJIMFISSIONDSP$/, "TANCHJIMFISSION");
+  const tanchjim = tanchjimDevices.find((entry) => entry.vendorIds.includes(vendorId) && normalize(entry.model) === alias);
+  if (tanchjim) return { provider: "tanchjim" as const, model: tanchjim.model, protocol: tanchjim.protocol };
   return null;
+}
+
+export function selectDeviceInterface(devices: HidDevice[]) {
+  const candidates = devices.flatMap((device) => {
+    const profile = getDeviceProfile(device);
+    return profile ? [{ device, ...profile }] : [];
+  });
+  // A single DAC can expose media keys before its EQ interface. Both SDKs
+  // send output report 0x4b, except for Moondrop's Conexant protocol.
+  return candidates.find(({ device, protocol }) => device.collections?.some((collection) =>
+    collection.outputReports?.some(({ reportId }) => reportId === (protocol === "conexant" ? 0x01 : 0x4b))))
+    ?? candidates.find(({ device }) => device.collections?.some(({ usagePage }) => usagePage >= 0xff00))
+    ?? candidates[0];
 }

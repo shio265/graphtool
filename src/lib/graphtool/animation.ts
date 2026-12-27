@@ -8,6 +8,7 @@ import { interpolateGraphCurves } from "./graph-transition";
 import type { GraphCurve, Model } from "./types";
 import { animateDom, readDomTranslation, type DomMotion } from "./dom-motion";
 import { curveRevealClip, readCurveReveal } from "./curve-reveal";
+import { observeMotion } from "./motion-lifecycle";
 
 export function motionDuration(duration: number): number {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duration;
@@ -109,14 +110,22 @@ export function useAnimatedRange(from: number, to: number, duration = 700): [num
   // Domain interpolation updates paths, ticks and hit testing together. These
   // JS object values cannot be offloaded to WAAPI like the curve reveal can.
   const [range, setRange] = useState<[number, number]>([from, to]);
-  const current = useRef({ low: from, high: to });
+  const values = useRef({ low: from, high: to });
+  // The editor mutes callbacks when applying edits, so setters publish the
+  // preview even while paused, rather than relying on onUpdate.
+  const current = useRef({
+    get low() { return values.current.low; },
+    set low(value: number) { values.current.low = value; setRange([value, values.current.high]); },
+    get high() { return values.current.high; },
+    set high(value: number) { values.current.high = value; setRange([values.current.low, value]); },
+  });
   useEffect(() => {
+    if (values.current.low === from && values.current.high === to) return;
     const animation = animate(current.current, {
-      low: from, high: to, duration: motionDuration(duration), ease: "inOutQuad",
-      onUpdate: () => setRange([current.current.low, current.current.high]),
-      onComplete: () => setRange([from, to]),
+      id: "Graph zoom",
+      low: from, high: to, duration, ease: "inOutQuad",
     });
-    return () => { animation.pause(); };
+    return observeMotion(animation);
   }, [from, to, duration]);
   return range;
 }
@@ -126,6 +135,12 @@ export function useAnimatedGraphView(curves: GraphCurve[], baselineKey: string |
   const current = useRef(view);
   const baseline = useRef(baselineKey);
   const animation = useRef<ReturnType<typeof animate> | null>(null);
+  const progress = useRef(0);
+  const render = useRef<(value: number) => void>(() => {});
+  const position = useRef({
+    get progress() { return progress.current; },
+    set progress(value: number) { progress.current = value; render.current(value); },
+  });
   const finishBaseline = useCallback(() => {
     if (current.current.transforming) animation.current?.complete();
   }, []);
@@ -134,33 +149,31 @@ export function useAnimatedGraphView(curves: GraphCurve[], baselineKey: string |
     const source = current.current;
     const transforming = baseline.current !== baselineKey || source.transforming;
     baseline.current = baselineKey;
-    const position = { low: source.low, high: source.high, progress: 0 };
-    const publish = (complete = false) => {
+    const publish = (value: number) => {
       const next = {
-        curves: transforming && !complete ? interpolateGraphCurves(source.curves, curves, position.progress) : curves,
-        low: complete ? low : position.low,
-        high: complete ? high : position.high,
-        transforming: transforming && !complete,
+        curves: transforming ? interpolateGraphCurves(source.curves, curves, value) : curves,
+        low: value === 1 ? low : source.low + (low - source.low) * value,
+        high: value === 1 ? high : source.high + (high - source.high) * value,
+        transforming: transforming && value < 1,
       };
       current.current = next;
       setView(next);
     };
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (preference.matches || !transforming && source.low === low && source.high === high) {
-      publish(true);
+    render.current = publish;
+    if (!transforming && source.low === low && source.high === high) {
+      progress.current = 1;
+      publish(1);
       return;
     }
     // Curves and the Y domain share one clock: no final geometry in the old
     // coordinate system, and interrupted baselines resume from the visible frame.
-    publish();
-    const controller = animate(position, {
-      low, high, progress: 1, duration: 400, ease: "inOutQuad",
-      onUpdate: () => publish(), onComplete: () => publish(true),
+    progress.current = 0;
+    const controller = animate(position.current, {
+      id: "Graph baseline and gain",
+      progress: { from: 0, to: 1 }, duration: 400, ease: "inOut(2)",
     });
     animation.current = controller;
-    const reduce = () => { if (preference.matches) controller.complete(); };
-    preference.addEventListener("change", reduce);
-    return () => { controller.pause(); preference.removeEventListener("change", reduce); };
+    return observeMotion(controller);
   }, [curves, baselineKey, low, high]);
 
   return { ...view, finishBaseline };
@@ -172,47 +185,64 @@ export function useDrawerMotion(ref: RefObject<HTMLElement | null>, focused: "pr
     const element = ref.current;
     if (!element) return;
     const current = position.current;
-    let animation: DomMotion | undefined;
+    let stop: (() => void) | undefined;
     const update = (animateChange: boolean) => {
-      animation?.cancel();
+      stop?.();
       if (window.innerWidth > 1000) { current.mobile = false; element.style.transform = ""; return; }
       const expanded = window.innerWidth * 0.44 + 92;
       const destination = focused === "secondary" ? expanded : expanded + element.offsetHeight - 84;
       // Match the server-rendered CSS before paint; mounting/resizing is not a drawer gesture.
-      const duration = animateChange && current.mobile ? motionDuration(400) : 0;
+      const instant = !animateChange || !current.mobile;
       current.mobile = true;
       // Read the actual displayed transform, including an interrupted native
       // animation; never start a gesture from an old numeric destination.
-      animation = animateDom(element, {
-        from: { transform: `translateY(${readDomTranslation(element, "y")}px)` },
-        to: { transform: `translateY(${destination}px)` }, duration, ease: "outCubic",
+      const start = readDomTranslation(element, "y");
+      if (instant || Math.abs(start - destination) < 0.001) {
+        element.style.transform = `translateY(${destination}px)`;
+        return;
+      }
+      const animation = animate(element, {
+        id: "Mobile drawer",
+        translateY: { from: start, to: destination },
+        duration: 400, ease: "out(3)",
       });
+      stop = observeMotion(animation);
     };
     update(true);
     const resize = () => update(false);
     window.addEventListener("resize", resize);
-    return () => { animation?.cancel(); window.removeEventListener("resize", resize); };
+    return () => { stop?.(); window.removeEventListener("resize", resize); };
   }, [ref, focused]);
 }
 
 export function useListMotion(ref: RefObject<HTMLDivElement | null>, selected: string) {
+  const previous = useRef(selected);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    let animation: DomMotion | undefined;
+    const changed = previous.current !== selected;
+    previous.current = selected;
+    let stop: (() => void) | undefined;
     const update = (animateChange: boolean) => {
-      animation?.cancel();
+      stop?.();
       const wide = window.innerWidth >= 1500 && window.innerWidth / window.innerHeight >= 2;
       const destination = selected === "brands" && !wide ? Math.max(0, element.offsetWidth - 60) : 0;
-      animation = animateDom(element, {
-        from: { transform: `translateX(${readDomTranslation(element, "x")}px)` },
-        to: { transform: `translateX(${destination}px)` }, duration: animateChange ? motionDuration(300) : 0, ease: "outCubic",
+      const start = readDomTranslation(element, "x");
+      if (!animateChange || Math.abs(start - destination) < 0.001) {
+        element.style.transform = `translateX(${destination}px)`;
+        return;
+      }
+      const animation = animate(element, {
+        id: "Brands and models slide",
+        translateX: { from: start, to: destination },
+        duration: 300, ease: "out(3)",
       });
+      stop = observeMotion(animation);
     };
-    update(true);
+    update(changed);
     const resize = () => update(false);
     window.addEventListener("resize", resize);
-    return () => { animation?.cancel(); window.removeEventListener("resize", resize); };
+    return () => { stop?.(); window.removeEventListener("resize", resize); };
   }, [ref, selected]);
 }
 
@@ -261,50 +291,77 @@ export function useModelListReveal(ref: RefObject<HTMLDivElement | null>, reveal
 }
 
 export function useSelectorPanelMotion(ref: RefObject<HTMLDivElement | null>, showEqualizer: boolean) {
+  const previous = useRef(showEqualizer);
   useLayoutEffect(() => {
     const track = ref.current;
     if (!track) return;
+    const changed = previous.current !== showEqualizer;
+    previous.current = showEqualizer;
     const target = showEqualizer ? 1 : 0;
     // The track is twice the viewport width; percentages also track resizes.
     const distance = track.getBoundingClientRect().width / 2;
     const progress = distance ? Math.min(1, Math.max(0, -readDomTranslation(track, "x") / distance)) : target;
-    const animation = animateDom(track, {
-      from: { transform: `translateX(${-50 * progress}%)` }, to: { transform: `translateX(${-50 * target}%)` },
-      midpoint: { transform: `translateX(${-25 * (progress + target)}%)` },
-      duration: motionDuration(360) * Math.abs(target - progress), ease: "inOutCubic",
+    const remaining = Math.abs(target - progress);
+    if (!changed || !remaining) {
+      track.style.transform = `translateX(${-50 * target}%)`;
+      return;
+    }
+    const animation = animate(track, {
+      id: "Equalizer panel slide",
+      translateX: { from: `${-50 * progress}%`, to: `${-50 * target}%` },
+      duration: 360, ease: "inOut(3)",
+      playbackRate: remaining ? 1 / remaining : 1,
     });
-    return () => { animation.cancel(); };
+    return observeMotion(animation);
   }, [ref, showEqualizer]);
 }
 
 export function useHeightMotion(ref: RefObject<HTMLDivElement | null>, contentRef: RefObject<HTMLElement | null>, open: boolean, contentKey?: number | null) {
+  const previous = useRef({ open, contentKey });
   useLayoutEffect(() => {
     const element = ref.current;
     const content = contentRef.current;
     if (!element || !content) return;
+    const changed = previous.current.open !== open || previous.current.contentKey !== contentKey;
+    previous.current = { open, contentKey };
 
-    let animation: DomMotion | undefined;
+    let stop: (() => void) | undefined;
     let targetHeight = -1;
-    const update = () => {
+    const update = (animateChange: boolean) => {
       // Measure the intrinsic content, not the clipped/collapsed outer panel.
       const height = open ? Math.ceil(content.getBoundingClientRect().height) : 0;
       if (height === targetHeight) return;
       targetHeight = height;
-      animation?.cancel();
-      const start = element.getBoundingClientRect().height;
+      stop?.();
+      const start = parseFloat(getComputedStyle(element).height);
+      if (Math.abs(start - height) < 0.001) {
+        element.style.height = `${height}px`;
+        return;
+      }
+      if (!animateChange) {
+        // Keep passive content resizing smooth without registering an editor
+        // track before the user has opened or changed the guide.
+        const motion = animateDom(element, {
+          from: { height: `${start}px` }, to: { height: `${height}px` },
+          midpoint: { height: `${(start + height) / 2}px` },
+          duration: motionDuration(300), ease: "inOutCubic",
+        });
+        stop = () => motion.cancel();
+        return;
+      }
       // Animate actual layout height so every following section, including
       // Targets, moves continuously even when switching to shorter content.
-      // Height still requires layout, but WAAPI avoids a JS write each frame.
-      animation = animateDom(element, {
-        from: { height: `${start}px` }, to: { height: `${height}px` },
-        midpoint: { height: `${(start + height) / 2}px` },
-        duration: motionDuration(300), ease: "inOutCubic",
+      const animation = animate(element, {
+        id: "Frequency guide expand",
+        height: { from: `${start}px`, to: `${height}px` },
+        duration: 300, ease: "inOut(3)",
       });
+      stop = observeMotion(animation);
     };
 
-    update();
-    const observer = new ResizeObserver(update);
+    update(changed);
+    const observer = new ResizeObserver(() => update(false));
     observer.observe(content);
-    return () => { observer.disconnect(); animation?.cancel(); };
+    return () => { observer.disconnect(); stop?.(); };
   }, [ref, contentRef, open, contentKey]);
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/tweaks/config.schema.json",
+  "scan": {
+    "roots": ["src"],
+    "exclude": ["dist", "build", "assets"]
+  }
+}

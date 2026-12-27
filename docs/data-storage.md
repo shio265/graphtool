@@ -15,7 +15,7 @@ public/data/
 │   └── _unassigned/
 └── targets/
     ├── index.json
-    └── Shiori Target.txt
+    └── Shiorin.txt
 ```
 
 ## Adding a model
@@ -55,27 +55,24 @@ In `public/data/targets/index.json`, add the name to the `targets` array of the
 corresponding group:
 
 ```json
-{ "type": "Preference", "targets": ["Shiori", "Example"] }
+{ "type": "Preference", "targets": ["Shiorin", "Example"] }
 ```
 
-Place `Example Target.txt` in `public/data/targets/`. A target may appear in multiple
-groups but has only one shared data/state. Targets are not included in the model
-directory and do not require a brand directory.
+Place `Example.txt` in `public/data/targets/`. The filename must match the name in
+`index.json` plus `.txt`. A target listed in multiple groups shares one file and
+one selection state.
 
 ## Share URLs
 
-The new URL format shortens models to `<brand>_<file>` and uses `targets/<file>` for
-targets. For example:
+Share URLs use `<brand>_<file>` for models and the encoded filename without
+`.txt` for targets. For example:
 
 ```text
-?share=targets/Shiori%2520Target,Moondrop_Moca,TruthEars_Zero
+?share=Shiorin,Moondrop_Moca,TruthEars_Zero
 ```
 
-Legacy links with the full identifiers `models/<brand>/<file>` and `targets/<file>` are
-still supported. Simple filename URLs such as `?share=Aria,Shiori_Target` are also
-supported when no matching model with a shortened brand identifier is found first and
-only one model/target matches the filename. If multiple brands use the same filename,
-the ambiguous item is ignored rather than loading the wrong item. Legacy links are
-normalized to the new format; mixing formats does not add duplicate models. Internal
-cache and identifiers retain the category/brand/file structure as before, and data
-paths do not change.
+Legacy links with `models/<brand>/<file>`, `targets/<file>`, or the old ` Target`
+suffix still work, including `?share=targets/Shiorin%2520Target` and
+`?share=Aria,Shiorin_Target`. Brand-qualified model IDs take precedence over
+filename-only matches. Ambiguous filenames are ignored. The app normalizes legacy
+links to the current format and removes duplicate selections.

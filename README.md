@@ -1,4 +1,4 @@
-# Shiori Graph Tool (CrinGraph)
+# Shiorin Graph Tool (CrinGraph)
 
 My graph tool based on [CrinGraph](https://github.com/mlochbaum/CrinGraph).
 
@@ -66,6 +66,84 @@ bun run dev
 
 Open [localhost:3000](http://localhost:3000).
 
+### USB/DAC EQ on Android
+
+Open the site over HTTPS in [Chrome 158+ on Android 17+](https://chromestatus.com/feature/5172464636133376).
+Android WebView and plain HTTP connections to a computer's LAN address do not
+provide WebHID. Connect a supported USB DAC, then tap **Equalizer → Connect USB/DAC**.
+If Chrome asks for HID access, allow it under **Settings → Apps → Special app access**,
+return to Chrome and tap **Connect USB/DAC** again to select the DAC.
+
+### Anime.js editor (development only)
+
+Run the editor workspace in a second terminal, alongside `bun run dev`:
+
+```bash
+bun run editor
+```
+
+Open **[localhost:7348](http://localhost:7348)** for the editor workspace.
+**[localhost:3000](http://localhost:3000)** remains the standalone app without
+the editor. If an older `bun run editor` process is still running, stop it
+before starting the new workspace command.
+
+The workspace opens **docked**, with the app in a resizable iframe and editor
+panels outside it. The iframe preview is scaled to **80%**, while filling its
+available space; editor panels and the standalone app stay at 100%.
+The dock button switches between docked and floating modes;
+the browser tab remembers your choice. The workspace reverse-proxies Next.js
+at port 3000, including Fast Refresh WebSockets, so the editor and iframe share
+an origin and can access the same DOM. It does not run another Next.js server.
+`/__tweaks__/` is forwarded to the unmodified official save server, which the
+command starts on the internal port **7349**. Do not open 7349 as a website.
+Stopping the workspace also stops its save server.
+
+Use `bun run editor 7350` to open a workspace on 7350 with the internal save
+server on 7351. No Next.js configuration change is needed. Optional environment
+variables: `ANIMEJS_APP_ORIGIN` (default `http://localhost:3000`),
+`ANIMEJS_EDITOR_PORT` (default 7348), and `ANIMEJS_EDITOR_SAVE_PORT` (default
+workspace port + 1). Restart `bun run editor` after changing `editor.config.json`.
+The workspace listens only on localhost; never expose this source-writing
+development tool publicly or deploy it with the app.
+
+The workspace injects a marker and parser-blocking docked boot at the start
+of HTML `<head>`, before Next.js scripts, without buffering the streamed page.
+`src/instrumentation-client.ts` loads the editor synchronously before React
+hydration **only when that marker is present**, using the app's own bundled
+Anime.js instance. Direct visits to port 3000 do not initialize the editor.
+Production excludes the editor and does not need either editor server.
+React Grab is disabled throughout the editor workspace, including its iframe
+and floating mode. It still loads with `lazyOnload` on the standalone development
+app at port 3000. Both tools are absent from production.
+
+Open **Setters, animations, timelines & layouts** in the editor menu to select:
+
+| Animation | Trigger |
+| --- | --- |
+| Graph zoom | Bass/Mids/Treble |
+| Graph baseline and gain | Change normalization, pan/gain, or a model's baseline |
+| Brands and models slide | Brands/Models tabs |
+| Equalizer panel slide | Equalizer tab |
+| Mobile drawer | Focus the graph or controls at mobile widths |
+| Frequency guide expand | Select a frequency range |
+| Frequency guide text | Switch between open frequency ranges |
+
+The animation list starts empty. Tracks appear only after an interaction
+actually changes an animated value; mounting, resizing and layout synchronization
+do not register animations. The automatic page entrance still runs but stays
+outside the list. The singleton DOM effects use native
+Anime.js calls so their properties and timing can be saved. Repeated curve/row
+reveals retain their WAAPI path, and per-instance icon morphs remain unregistered
+to avoid duplicate IDs; native `waapi.animate()` effects are not editor tracks.
+The scramble function's own parameters are not visually editable.
+Keep tunable values directly in each call; see the
+[editor agent rules](node_modules/@animatorkit/editor/docs/agents.md).
+SAVE writes changes back to source under `src`, not to generated bundles.
+Next.js recompiles those changes with Fast Refresh; wait for compilation to
+finish, then reload if the edited animation has not been recreated.
+
+### Production
+
 For a production build:
 
 ```bash
@@ -107,7 +185,7 @@ Model measurements and targets are stored separately:
 public/data/models/index.json       # Model catalog, grouped by brand
 public/data/models/<brand>/         # <name> L.txt and <name> R.txt
 public/data/targets/index.json      # Target groups
-public/data/targets/                # <name> Target.txt
+public/data/targets/                # <name>.txt
 ```
 
 Brand folder names must match the catalog. Models in different brands can have
@@ -133,6 +211,11 @@ bun run test:e2e
 ```
 
 Playwright reuses a server at port 3000 if one is running, or starts a development server.
+Development E2E tests also start/reuse the editor workspace at port 7348. They cover the
+default docked workspace, iframe resizing, mode switching, and floating mode.
+Set `PLAYWRIGHT_EDITOR_URL` to use another workspace URL.
+For tests against a production server, set `PLAYWRIGHT_EXPECT_EDITOR=false` to
+verify that the editor is absent instead of expecting its development UI.
 
 ## Credits
 

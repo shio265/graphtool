@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import ButtonBase from "@mui/material/ButtonBase";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
-import { animateDom } from "@/src/lib/graphtool/dom-motion";
-import { copyShareURL } from "@/src/lib/graphtool/share";
 import type { GraphToolController } from "@/src/lib/graphtool/use-graph-tool";
 import { NumberInput } from "./number-input";
 import { Button } from "./button";
-import { GraphIcon } from "./graph-icon";
 
 interface GraphToolbarProps {
   tool: GraphToolController;
@@ -25,24 +22,12 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({ tool, zoom, onZoom, inspect, onInspect, labels, onLabels, onTheme, dark, onExport }: GraphToolbarProps) {
-  const [copied, setCopied] = useState(false);
-  const copyFeedback = useRef<HTMLSpanElement>(null);
   const [exportMenu, setExportMenu] = useState<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (!copyFeedback.current) return;
-    const animation = animateDom(copyFeedback.current, { to: { opacity: copied ? "1" : "0" }, duration: copied ? 0 : 200, ease: "outQuad" });
-    return () => { animation.cancel(); };
-  }, [copied]);
-  const copy = async () => {
-    try { await copyShareURL(); setCopied(true); window.setTimeout(() => setCopied(false), 600); }
-    catch (error) { tool.reportError(error); }
-  };
   const caption = "mr-[10px] font-mono text-[11px] leading-none text-[var(--background-color-contrast-more)] uppercase";
   const endCap = "after:order-3 after:box-border after:block after:h-9 after:w-[6px] after:rounded-r-[6px] after:border after:border-l-0 after:border-solid after:border-[var(--background-color-contrast-more)] after:bg-[var(--background-color-inputs)] after:content-['']";
   return <div className="tools collapseTools order-1 box-border flex max-h-17.25 flex-[auto_0_0] items-start overflow-x-auto overflow-y-hidden border-b border-(--background-color-contrast) bg-(--background-color) py-4">
-    <div className="copy-url relative mr-4 flex pl-4">
-      <Button id="copy-url" className="relative overflow-hidden active:border-(--accent-color) active:bg-(--accent-color) active:text-(--font-color-secondary)" onClick={copy}>Copy URL<span ref={copyFeedback} className="copy-feedback pointer-events-none absolute inset-0 flex items-center justify-center bg-(--accent-color) text-(--font-color-secondary) opacity-0" aria-hidden="true"><GraphIcon name="thumbsUp" small /></span></Button>
-      <Button id="download-faux" className="ml-1.5 active:border-(--accent-color) active:bg-(--accent-color) active:text-(--font-color-secondary)"
+    <div className="flex px-4">
+      <Button id="download-faux" className="active:border-(--accent-color) active:bg-(--accent-color) active:text-(--font-color-secondary)"
         aria-haspopup="menu" aria-expanded={Boolean(exportMenu)} aria-controls={exportMenu ? "graph-export-menu" : undefined}
         onClick={() => onExport("png")} onContextMenu={(event) => { event.preventDefault(); setExportMenu(event.currentTarget); }}
         onKeyDown={(event) => { if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) { event.preventDefault(); setExportMenu(event.currentTarget); } }}>Screenshot</Button>

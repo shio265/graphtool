@@ -28,7 +28,16 @@ export function useScrambleText(ref: RefObject<HTMLSpanElement | null>, text: st
     visual.textContent = interrupted.current ?? source.text;
     interrupted.current = null;
     element.dataset.scrambling = "true";
-    const animation = animate(visual, {
+    const target = {
+      get textContent() { return visual.textContent; },
+      get innerHTML() { return visual.innerHTML; },
+      set innerHTML(value: string) {
+        visual.innerHTML = value;
+        element.dataset.scrambling = "true";
+      },
+    };
+    const animation = animate(target, {
+      id: "Frequency guide text",
       innerHTML: scrambleText({ text, duration: 500, settleDuration: 150, chars: "lowercase", override: false }),
       onComplete: reset,
     });
@@ -38,7 +47,7 @@ export function useScrambleText(ref: RefObject<HTMLSpanElement | null>, text: st
     return () => {
       // A fast click continues from the visible letters, not an old destination.
       interrupted.current = visual.textContent || null;
-      animation.cancel();
+      animation.revert(false);
       reset();
       preference.removeEventListener("change", reduce);
     };

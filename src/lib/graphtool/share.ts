@@ -30,6 +30,7 @@ export function sharedModel(catalog: Model[], identifier: string): Model | undef
   const qualified = /^(models|targets)\//.test(identifier);
   const compact = qualified ? undefined : readCompactModelId(identifier);
   const legacyName = identifier.replace(/_/g, " ");
+  const targetId = identifier.replace(/^targets\//, "");
   const compactMatches = new Map<string, Model>(), legacyMatches = new Map<string, Model>();
   for (const model of catalog) {
     if (model.isDynamic) continue;
@@ -40,8 +41,11 @@ export function sharedModel(catalog: Model[], identifier: string): Model | undef
     for (const candidate of candidates) {
       const identity = modelIdentity(candidate);
       if (identity === identifier) return candidate;
-      // Targets use their encoded filename without the old targets/ prefix.
-      if (candidate.isTarget && encodeURIComponent(candidate.fileName) === identifier) return candidate;
+      if (candidate.isTarget) {
+        // Older target files used the display name, including the " Target" suffix.
+        if (targetId === encodeURIComponent(candidate.fileName) || targetId === encodeURIComponent(candidate.fullName)) return candidate;
+        if (targetId.replace(/_/g, " ") === candidate.fullName) legacyMatches.set(identity, candidate);
+      }
       if (compact && !candidate.isTarget && candidate.brand === compact.brand && candidate.fileName === compact.fileName && !compactMatches.has(identity)) compactMatches.set(identity, candidate);
       if (!qualified && (candidate.fileName === identifier || candidate.fileName === legacyName)) legacyMatches.set(identity, candidate);
     }
@@ -69,18 +73,4 @@ export function updateShareURL(models: Model[]): void {
   document.title = names.length ? `${names.join(", ")} - ${config.title}` : config.title;
   const description = document.querySelector('meta[name="description"]');
   description?.setAttribute("content", `${config.description}${names.length ? ` Including ${names.join(", ")}.` : ""}`);
-}
-
-export async function copyShareURL(): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    try { await navigator.clipboard.writeText(window.location.href); return; } catch { /* Use the fallback when clipboard permission is denied. */ }
-  }
-  const input = document.createElement("textarea");
-  input.value = window.location.href;
-  input.style.cssText = "position:fixed;opacity:0";
-  document.body.append(input);
-  input.select();
-  const copied = document.execCommand("copy");
-  input.remove();
-  if (!copied) throw new Error("Could not copy the URL. Please copy it from the address bar.");
 }

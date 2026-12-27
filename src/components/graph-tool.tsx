@@ -41,8 +41,10 @@ export function GraphTool({ catalog }: { catalog: Model[] }) {
       if (stored) queueMicrotask(() => setDark(true));
     } catch { /* Storage may be unavailable in private/embedded contexts. */ }
     const root = primary.current?.closest<HTMLElement>(".graphtool");
-    const animation = root ? animateDom(root, { from: { opacity: "0" }, to: { opacity: "1" }, duration: 100 }) : undefined;
-    return () => { animation?.revert(); };
+    if (!root) return;
+    // auto entrance stays outside the interaction-only editor list.
+    const animation = animateDom(root, { from: { opacity: "0" }, to: { opacity: "1" }, duration: 100 });
+    return () => animation.revert();
   }, []);
   useEffect(() => { document.body.classList.toggle("dark-mode", dark); }, [dark]);
 

@@ -14,7 +14,6 @@ import { PlusIcon as plus } from "@phosphor-icons/react/Plus";
 import { PushPinIcon as pin } from "@phosphor-icons/react/PushPin";
 import { PushPinSlashIcon as unpin } from "@phosphor-icons/react/PushPinSlash";
 import { SquareIcon as square } from "@phosphor-icons/react/Square";
-import { ThumbsUpIcon as thumbsUp } from "@phosphor-icons/react/ThumbsUp";
 import { UploadIcon as save } from "@phosphor-icons/react/Upload";
 import { UploadSimpleIcon as upload } from "@phosphor-icons/react/UploadSimple";
 import { UsbIcon as usb } from "@phosphor-icons/react/Usb";
@@ -28,7 +27,7 @@ import { preloadRegion } from "morphicons/dom";
 // Per-icon entry points keep the rest of Phosphor's catalog out of dev builds.
 export const graphIcons = {
   remove, baseline: minus, squiggle, hide, hidden, pin, unpin, plus, minus,
-  thumbsUp, upload, usb, load, save, check, success, game, warning, info,
+  upload, usb, load, save, check, success, game, warning, info,
   caretDown, caretUp, square, checkSquare,
 };
 export type GraphIconName = keyof typeof graphIcons;
